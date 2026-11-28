@@ -3411,6 +3411,48 @@
             }
         }
 
+    
+        /* ─── TỐI ƯU HEADER 7 NÚT VỪA KHÍT MÀN HÌNH DỌC IPHONE ─── */
+        @media (max-width: 768px) {
+            .ios-header {
+                padding: 6px 8px !important;
+                gap: 4px !important;
+            }
+            .ios-header .logo {
+                font-size: 13px !important;
+            }
+            .logo-tag {
+                display: none !important;
+            }
+            .ios-header-actions {
+                gap: 4px !important;
+            }
+            .ios-btn-icon {
+                width: 31px !important;
+                height: 31px !important;
+                min-height: 31px !important;
+                font-size: 14px !important;
+            }
+            .ios-btn-primary {
+                padding: 4px 9px !important;
+                font-size: 12px !important;
+                min-height: 31px !important;
+            }
+        }
+        @media (max-width: 395px) {
+            .ios-btn-icon {
+                width: 29px !important;
+                height: 29px !important;
+                min-height: 29px !important;
+                font-size: 13px !important;
+            }
+            .ios-btn-primary {
+                padding: 4px 7px !important;
+                font-size: 11px !important;
+                min-height: 29px !important;
+            }
+        }
+
     </style>
     <!-- ═══════════ HEADER TINH GỌN CHUẨN IOS ═══════════ -->
     <header class="app-header ios-header">
@@ -3420,9 +3462,11 @@
         <div class="header-actions ios-header-actions">
             <button type="button" class="ios-btn-icon" id="headerSearchToggle" onclick="toggleSearchBar()" title="Tìm kiếm tài liệu">🔍</button>
             <button type="button" class="ios-btn-icon" id="headerFolderToggle" onclick="toggleSidebar()" title="Danh sách thư mục">📁</button>
+            <button type="button" class="ios-btn-icon" id="headerMindmapToggle" onclick="toggleMindmapView()" title="Sơ đồ tư duy">🧠</button>
             <button type="button" class="ios-btn-primary" onclick="openAddModal()" title="Thêm tài liệu mới">＋ Thêm</button>
             <button type="button" class="ios-btn-icon" onclick="openToolsMenu()" title="Công cụ & Tiện ích">⋯</button>
             <button type="button" class="ios-btn-icon" id="headerFilterToggle" onclick="toggleQuickToolbar()" title="Yêu thích, Sắp xếp & Loại tệp">🎛️</button>
+            <button type="button" class="ios-btn-icon theme-toggle" id="headerThemeToggle" onclick="toggleTheme()" title="Chế độ Sáng / Tối">🌙</button>
         </div>
     </header>
 
@@ -3640,29 +3684,13 @@
                 <span>⚙️ Công cụ & Tiện ích</span>
                 <button class="close" onclick="closeToolsMenu()">✕</button>
             </div>
-            <div class="sheet-section-title">TRỰC QUAN HÓA & GIAO DIỆN</div>
+            <div class="sheet-section-title">BÁO CÁO & THỐNG KÊ</div>
             <div class="sheet-grid">
-                <div class="sheet-item" onclick="closeToolsMenu(); toggleMindmapView()">
-                    <div class="sheet-icon bg-purple">🧠</div>
-                    <div class="sheet-info">
-                        <strong>Sơ đồ tư duy (Mindmap)</strong>
-                        <span>Xem liên kết cây thư mục & tài liệu trực quan</span>
-                    </div>
-                    <div class="sheet-arrow">›</div>
-                </div>
                 <div class="sheet-item" onclick="closeToolsMenu(); openStatsModal()">
                     <div class="sheet-icon bg-green">📊</div>
                     <div class="sheet-info">
                         <strong>Thống kê & Biểu đồ</strong>
                         <span>Phân tích tài liệu theo loại, hiệu lực và dung lượng</span>
-                    </div>
-                    <div class="sheet-arrow">›</div>
-                </div>
-                <div class="sheet-item" onclick="toggleTheme(); updateToolsThemeLabel()">
-                    <div class="sheet-icon bg-yellow" id="toolsThemeIcon">🌙</div>
-                    <div class="sheet-info">
-                        <strong id="toolsThemeTitle">Chế độ Sáng / Tối</strong>
-                        <span id="toolsThemeSubtitle">Chuyển đổi giao diện ban đêm</span>
                     </div>
                     <div class="sheet-arrow">›</div>
                 </div>
@@ -5017,6 +5045,8 @@
             panel.classList.toggle('active', willShow);
             const lay = document.querySelector('.app-layout');
             if (lay) lay.classList.toggle('mm-open', willShow);
+            const mmBtn = document.getElementById('headerMindmapToggle');
+            if (mmBtn) mmBtn.classList.toggle('active', willShow);
             if (willShow) {
                 if (!mindmapReady) { setupMindmapInteraction(); mindmapReady = true; }
                 renderMindmap();
