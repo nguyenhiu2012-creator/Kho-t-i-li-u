@@ -3946,6 +3946,34 @@
         </div>
     </div>
 
+    
+    <!-- ═══════════ ACTION SHEET: MỞ FILE TỪ SƠ ĐỒ TƯ DUY ═══════════ -->
+    <div class="modal modal-sheet" id="mmDocActionModal" onclick="if(event.target===this)closeMmDocAction()">
+        <div class="modal-content sheet-content">
+            <div class="sheet-handle"></div>
+            <div class="modal-header" style="margin-bottom:8px;">
+                <span id="mmDocActionBadge" style="font-size:13px;font-weight:700;color:var(--green);">📄 Tài liệu</span>
+                <button class="close" onclick="closeMmDocAction()">✕</button>
+            </div>
+            <div style="margin-bottom:12px;">
+                <div id="mmDocActionTitle" style="font-size:15px;font-weight:700;color:var(--text);line-height:1.4;margin-bottom:4px;word-break:break-word;"></div>
+                <div id="mmDocActionMeta" style="font-size:12px;color:var(--text-light);line-height:1.4;word-break:break-word;"></div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+                <button type="button" id="mmDocViewBtn" class="btn btn-primary" style="width:100%;min-height:44px;font-size:14px;font-weight:600;border-radius:10px;justify-content:center;">👁️ Xem file</button>
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;">
+                    <button type="button" id="mmDocDetailBtn" class="btn btn-detail" style="min-height:38px;font-size:12px;border-radius:8px;justify-content:center;">ℹ️ Chi tiết</button>
+                    <button type="button" id="mmDocMoveBtn" class="btn btn-folder" style="min-height:38px;font-size:12px;border-radius:8px;justify-content:center;">📁 Chuyển</button>
+                    <button type="button" id="mmDocEditBtn" class="btn btn-outline" style="min-height:38px;font-size:12px;border-radius:8px;justify-content:center;">✏️ Sửa</button>
+                    <button type="button" id="mmDocDeleteBtn" class="btn btn-danger" style="min-height:38px;font-size:12px;border-radius:8px;justify-content:center;">🗑️ Xóa</button>
+                </div>
+            </div>
+            <div class="sheet-footer">
+                <button type="button" class="btn btn-outline" style="width:100%;min-height:40px;" onclick="closeMmDocAction()">Đóng</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Preview Modal -->
     <div class="modal fullscreen-viewer-modal" id="previewModal">
         <div class="modal-content wide">
@@ -4935,8 +4963,60 @@
             renderMindmap();
         }
 
+        function closeMmDocAction() {
+            const m = document.getElementById('mmDocActionModal');
+            if (m) m.classList.remove('active');
+        }
+
         function mindmapOpenDoc(docId) {
-            viewDetail(docId);
+            const doc = documents.find(d => d.id === docId);
+            if (!doc) return;
+            const hasPdf = !!doc.pdfData;
+            const hasHtml = !!doc.htmlData;
+            const hasGeneric = !!doc.fileData;
+            const fileSize = getFileSize(doc);
+            const folderPath = doc.folderId ? getFolderPath(doc.folderId) : 'Chưa phân loại';
+
+            const badgeEl = document.getElementById('mmDocActionBadge');
+            const titleEl = document.getElementById('mmDocActionTitle');
+            const metaEl = document.getElementById('mmDocActionMeta');
+            const viewBtn = document.getElementById('mmDocViewBtn');
+            const detailBtn = document.getElementById('mmDocDetailBtn');
+            const moveBtn = document.getElementById('mmDocMoveBtn');
+            const editBtn = document.getElementById('mmDocEditBtn');
+            const delBtn = document.getElementById('mmDocDeleteBtn');
+
+            if (badgeEl) badgeEl.textContent = `${hasPdf ? '📄 PDF' : hasHtml ? '🌐 HTML' : getTypeLabel(doc.type)} • 📁 ${folderPath}`;
+            if (titleEl) titleEl.textContent = doc.title || doc.code || 'Tài liệu';
+            if (metaEl) {
+                metaEl.textContent = [
+                    doc.code && doc.code !== doc.title ? doc.code : '',
+                    fileSize ? '📦 ' + formatFileSize(fileSize) : '',
+                    doc.status === 'expired' ? '❌ Hết hiệu lực' : '✅ Hiệu lực'
+                ].filter(Boolean).join(' • ');
+            }
+
+            if (viewBtn) {
+                if (hasPdf) {
+                    viewBtn.textContent = '👁️ Xem PDF';
+                    viewBtn.onclick = () => { closeMmDocAction(); openPreviewModal(doc.id); };
+                } else if (hasHtml) {
+                    viewBtn.textContent = '👁️ Xem HTML';
+                    viewBtn.onclick = () => { closeMmDocAction(); openHtmlPreview(doc.id); };
+                } else if (hasGeneric) {
+                    viewBtn.textContent = '👁️ Xem tệp';
+                    viewBtn.onclick = () => { closeMmDocAction(); openFilePreview(doc.id); };
+                } else {
+                    viewBtn.textContent = '📎 Đính kèm file';
+                    viewBtn.onclick = () => { closeMmDocAction(); attachFile(doc.id); };
+                }
+            }
+            if (detailBtn) detailBtn.onclick = () => { closeMmDocAction(); viewDetail(doc.id); };
+            if (moveBtn) moveBtn.onclick = () => { closeMmDocAction(); openMoveFolderModal(doc.id); };
+            if (editBtn) editBtn.onclick = () => { closeMmDocAction(); editDocument(doc.id); };
+            if (delBtn) delBtn.onclick = () => { closeMmDocAction(); deleteDocument(doc.id); };
+
+            document.getElementById('mmDocActionModal').classList.add('active');
         }
 
         function mindmapOpenMore(folderId) {
