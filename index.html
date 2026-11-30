@@ -3455,6 +3455,31 @@
             }
         }
 
+    
+        /* ─── NHÃN "HẾT HIỆU LỰC" BÊN TRÁI SỐ HIỆU ─── */
+        .expired-inline-tag {
+            display: inline-block;
+            background: #fee2e2;
+            color: #dc2626;
+            font-weight: 700;
+            font-size: 10px;
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin-right: 5px;
+            vertical-align: middle;
+        }
+        [data-theme="dark"] .expired-inline-tag {
+            background: rgba(239, 68, 68, 0.22);
+            color: #fca5a5;
+        }
+        .mindmap-node.doc-expired text.mm-count {
+            fill: #dc2626 !important;
+            font-weight: 600;
+        }
+        [data-theme="dark"] .mindmap-node.doc-expired text.mm-count {
+            fill: #fca5a5 !important;
+        }
+
     </style>
     <!-- ═══════════ HEADER TINH GỌN CHUẨN IOS ═══════════ -->
     <header class="app-header ios-header">
@@ -4897,8 +4922,10 @@
                     counter.n++;
                     const d = docs[i];
                     const mainTitle = (d.title || '').trim() || d.code || 'Tài liệu';
-                    const subCode = (d.code && d.code.trim() && d.code.trim() !== mainTitle) ? d.code.trim() : '';
-                    out.push({ id: 'doc_' + d.id, type: 'doc', label: mainTitle, subLabel: subCode, docId: d.id, docType: d.type });
+                    const rawCode = (d.code && d.code.trim() && d.code.trim() !== mainTitle) ? d.code.trim() : '';
+                    const isExp = d.status === 'expired';
+                    const subCode = isExp ? (rawCode ? 'Hết hiệu lực • ' + rawCode : 'Hết hiệu lực') : rawCode;
+                    out.push({ id: 'doc_' + d.id, type: 'doc', label: mainTitle, subLabel: subCode, isExpired: isExp, docId: d.id, docType: d.type });
                 }
                 if (docs.length > cap) {
                     out.push({ id: 'more_' + folderId, type: 'more', label: `+${docs.length - cap} tài liệu khác…`, folderId });
@@ -5071,11 +5098,11 @@
             if (badgeEl) badgeEl.textContent = `${hasPdf ? '📄 PDF' : hasHtml ? '🌐 HTML' : getTypeLabel(doc.type)} • 📁 ${folderPath}`;
             if (titleEl) titleEl.textContent = doc.title || doc.code || 'Tài liệu';
             if (metaEl) {
-                metaEl.textContent = [
+                metaEl.innerHTML = (doc.status === 'expired' ? '<span class="expired-inline-tag">Hết hiệu lực</span>' : '') + esc([
                     doc.code && doc.code !== doc.title ? doc.code : '',
                     fileSize ? '📦 ' + formatFileSize(fileSize) : '',
-                    doc.status === 'expired' ? '❌ Hết hiệu lực' : '✅ Hiệu lực'
-                ].filter(Boolean).join(' • ');
+                    doc.status !== 'expired' ? '✅ Hiệu lực' : ''
+                ].filter(Boolean).join(' • '));
             }
 
             if (viewBtn) {
@@ -5605,11 +5632,10 @@
                             <button class="favorite-star ${isFav?'active':''}" onclick="toggleFavorite(${doc.id})" title="Yêu thích">${isFav?'⭐':'☆'}</button>
                         </div>
                         <div class="compact-card-title" onclick="${openCall}">${esc(doc.title)}</div>
-                        <div class="compact-card-sub" onclick="${openCall}">${[
+                        <div class="compact-card-sub" onclick="${openCall}">${doc.status === 'expired' ? '<span class="expired-inline-tag">Hết hiệu lực</span>' : ''}${[
                             doc.code && doc.code !== doc.title ? esc(doc.code) : '',
-                            fileSize ? '📦 ' + formatFileSize(fileSize) : '',
-                            doc.status === 'expired' ? '❌ Hết hiệu lực' : ''
-                        ].filter(Boolean).join(' • ') || 'Chạm để xem chi tiết'}</div>
+                            fileSize ? '📦 ' + formatFileSize(fileSize) : ''
+                        ].filter(Boolean).join(' • ') || (doc.status === 'expired' ? '' : 'Chạm để xem chi tiết')}</div>
                         ${pdfHitHtml(doc, searchQ)}${htmlHitHtml(doc, searchQ)}
                         <div class="card-actions">
                             ${hasPdf ? `<button class="btn btn-preview" onclick="openPreviewModal(${doc.id})">👁️ Xem PDF</button>` : ''}
