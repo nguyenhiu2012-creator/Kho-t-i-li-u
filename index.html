@@ -4751,7 +4751,7 @@
         // ═══════════════════════════════════════════════
         //  SƠ ĐỒ TƯ DUY
         // ═══════════════════════════════════════════════
-        const MM_TYPE_ICON = { thongtu: '📘', quyetdinh: '📗', nghidinh: '📙', ubnd: '🏛️', pdf: '📕', html: '🌐' };
+        const MM_TYPE_ICON = { thongtu: '📘', quyetdinh: '📗', nghidinh: '📙', ubnd: '🏛️', pdf: '📄', html: '🌐', word: '📘', excel: '📗', image: '🖼️', text: '📝', file: '📎' };
         const MM_MIN_W = 150, MM_MIN_ROOT_W = 170, MM_MAX_W = 460, MM_PAD_X = 26, MM_NODE_H = 34, MM_ROW_GAP = 10, MM_LEVEL_GAP = 60, MM_MAX_DOCS_PER_FOLDER = 30, MM_MAX_TOTAL_NODES = 500;
 
         // Đo chữ bằng canvas để mỗi ô co giãn vừa đúng tên, chỉ cắt bớt khi vượt quá bề rộng tối đa cho phép
@@ -4780,13 +4780,62 @@
         }
 
         // Đo và gán kích thước cho từng ô (đệ quy cả cây), chạy trước khi xếp vị trí
+        function mmWrapText(text, maxWidth, font) {
+            const c = mmCtx();
+            c.font = font;
+            const raw = String(text || '');
+            if (c.measureText(raw).width <= maxWidth) {
+                return { lines: [raw], maxWidth: c.measureText(raw).width };
+            }
+            const words = raw.split(/\s+/).filter(Boolean);
+            const lines = [];
+            let cur = '';
+            let widest = 0;
+            for (const w of words) {
+                const candidate = cur ? cur + ' ' + w : w;
+                if (c.measureText(candidate).width <= maxWidth) {
+                    cur = candidate;
+                } else {
+                    if (cur) {
+                        lines.push(cur);
+                        widest = Math.max(widest, c.measureText(cur).width);
+                    }
+                    // Nếu một từ đơn dài hơn maxWidth thì ngắt theo ký tự
+                    if (c.measureText(w).width > maxWidth) {
+                        let part = '';
+                        for (const ch of w) {
+                            if (c.measureText(part + ch).width > maxWidth && part) {
+                                lines.push(part);
+                                widest = Math.max(widest, c.measureText(part).width);
+                                part = ch;
+                            } else {
+                                part += ch;
+                            }
+                        }
+                        cur = part;
+                    } else {
+                        cur = w;
+                    }
+                }
+            }
+            if (cur) {
+                lines.push(cur);
+                widest = Math.max(widest, c.measureText(cur).width);
+            }
+            return { lines: lines.length ? lines : [''], maxWidth: widest };
+        }
+
+        // Đo và gán kích thước động (tự động xuống dòng hiển thị đủ trích yếu, không cắt ...)
         function mmMeasureTree(n) {
             const isRoot = n.type === 'root';
             const font = isRoot ? MM_FONT_ROOT : MM_FONT_NAME;
             const iconLabel = mindmapNodeIcon(n) + n.label;
-            const fit = mmFitText(iconLabel, MM_MAX_W - MM_PAD_X, font);
-            n._label = fit.text;
-            let w = fit.width;
+            const wrapMaxW = (n.type === 'doc' ? 320 : MM_MAX_W) - MM_PAD_X;
+            const wrapped = mmWrapText(iconLabel, wrapMaxW, font);
+            n._lines = wrapped.lines;
+            n._label = wrapped.lines[0] || '';
+            let w = wrapped.maxWidth;
+
             n._meta = '';
             if (n.type === 'folder' || n.type === 'none') {
                 const parts = [];
@@ -4797,18 +4846,32 @@
                     n._meta = mfit.text;
                     w = Math.max(w, mfit.width);
                 }
+            } else if (n.type === 'doc' && n.subLabel) {
+                const mfit = mmFitText(n.subLabel, 320 - MM_PAD_X, MM_FONT_META);
+                n._meta = mfit.text;
+                w = Math.max(w, mfit.width);
             }
-            n._w = Math.min(MM_MAX_W, Math.max(isRoot ? MM_MIN_ROOT_W : MM_MIN_W, w + MM_PAD_X));
+
+            n._w = Math.min(MM_MAX_W, Math.max(isRoot ? MM_MIN_ROOT_W : MM_MIN_W, Math.ceil(w + MM_PAD_X)));
+            const lineCount = n._lines.length;
+            const lineH = 16;
+            const metaH = n._meta ? 15 : 0;
+            n._h = Math.max(MM_NODE_H, 12 + lineCount * lineH + metaH);
+
             if (n.children) n.children.forEach(mmMeasureTree);
         }
 
-        // Xây dữ liệu cây (chỉ mở nhánh đang được đánh dấu mở), có chặn số node tối đa để tránh treo trình duyệt
+        // Xây dữ liệu cây (chỉ mở nhánh đang được đánh dấu mở), đồng nhất dùng Trích yếu làm tên chính
         function buildMindmapTree() {
             const counter = { n: 1, truncated: false };
-            const childFoldersOf = pid => folders.filter(f => (f.parentId || null) === pid).sort((a, b) => a.name.localeCompare(b.name));
+            const childFoldersOf = pid => folders
+                .filter(f => (f.parentId || null) === pid)
+                .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' }));
 
             function buildFolderNode(f) {
-                const docCount = documents.filter(d => d.folderId === f.id).length;
+                const docCount = typeof getRecursiveFolderDocCount === 'function'
+                    ? getRecursiveFolderDocCount(f.id)
+                    : documents.filter(d => d.folderId === f.id).length;
                 const subFolders = childFoldersOf(f.id);
                 const node = { id: f.id, type: 'folder', label: f.name, docCount, subCount: subFolders.length, children: [] };
                 const isExpanded = !!mindmapExpanded[f.id];
@@ -4824,14 +4887,18 @@
             }
 
             function buildDocLeaves(folderId, counter) {
-                const docs = documents.filter(d => d.folderId === folderId).sort((a, b) => (a.code || '').localeCompare(b.code || ''));
+                const docs = documents
+                    .filter(d => d.folderId === folderId)
+                    .sort((a, b) => new Date(b.issuedDate || 0) - new Date(a.issuedDate || 0));
                 const out = [];
                 const cap = Math.min(docs.length, MM_MAX_DOCS_PER_FOLDER);
                 for (let i = 0; i < cap; i++) {
                     if (counter.n >= MM_MAX_TOTAL_NODES) { counter.truncated = true; break; }
                     counter.n++;
                     const d = docs[i];
-                    out.push({ id: 'doc_' + d.id, type: 'doc', label: d.code || d.title, docId: d.id, docType: d.type });
+                    const mainTitle = (d.title || '').trim() || d.code || 'Tài liệu';
+                    const subCode = (d.code && d.code.trim() && d.code.trim() !== mainTitle) ? d.code.trim() : '';
+                    out.push({ id: 'doc_' + d.id, type: 'doc', label: mainTitle, subLabel: subCode, docId: d.id, docType: d.type });
                 }
                 if (docs.length > cap) {
                     out.push({ id: 'more_' + folderId, type: 'more', label: `+${docs.length - cap} tài liệu khác…`, folderId });
@@ -4855,23 +4922,31 @@
             return { root, truncated: counter.truncated };
         }
 
-        // Xếp vị trí: x theo bề rộng THẬT của ô cha (mỗi ô co giãn riêng theo tên), y xếp chồng theo chiều cao nhánh con
         function layoutMindmap(root) {
             const nodes = [], links = [];
-            let rowCursor = 0;
+            let yCursor = 0;
             function assignX(n, x) {
                 n._x = x;
                 if (n.children) n.children.forEach(c => assignX(c, x + n._w + MM_LEVEL_GAP));
             }
             function assignY(n) {
+                const h = n._h || MM_NODE_H;
                 if (!n.children || n.children.length === 0) {
-                    n._y = rowCursor * (MM_NODE_H + MM_ROW_GAP);
-                    rowCursor++;
+                    n._y = yCursor;
+                    yCursor += h + MM_ROW_GAP;
                 } else {
-                    const startRow = rowCursor;
+                    const startY = yCursor;
                     n.children.forEach(assignY);
-                    const endRow = rowCursor;
-                    n._y = ((startRow + endRow - 1) / 2) * (MM_NODE_H + MM_ROW_GAP);
+                    const endY = yCursor - MM_ROW_GAP;
+                    const firstChild = n.children[0];
+                    const lastChild = n.children[n.children.length - 1];
+                    const centerChildY = ((firstChild._y + (firstChild._h || MM_NODE_H) / 2) + (lastChild._y + (lastChild._h || MM_NODE_H) / 2)) / 2;
+                    n._y = Math.max(startY, centerChildY - h / 2);
+                    if (n._y + h + MM_ROW_GAP > yCursor) {
+                        yCursor = n._y + h + MM_ROW_GAP;
+                    }
+                    // Tránh trường hợp nhánh cha nhỏ hơn khoảng trống dưới
+                    void endY;
                 }
             }
             function collect(n, parent) {
@@ -4883,7 +4958,7 @@
             assignY(root);
             collect(root, null);
             const maxX = Math.max(...nodes.map(n => n._x + n._w));
-            const maxY = Math.max(...nodes.map(n => n._y)) + MM_NODE_H;
+            const maxY = Math.max(...nodes.map(n => n._y + (n._h || MM_NODE_H)));
             return { nodes, links, width: maxX + 20, height: maxY + 20 };
         }
 
@@ -4929,20 +5004,27 @@
             let svg = `<svg width="${width}" height="${height}" style="display:block;">`;
             svg += `<g class="mm-links">`;
             for (const l of links) {
-                const x1 = l.from._x + l.from._w, y1 = l.from._y + MM_NODE_H / 2;
-                const x2 = l.to._x, y2 = l.to._y + MM_NODE_H / 2;
+                const x1 = l.from._x + l.from._w, y1 = l.from._y + (l.from._h || MM_NODE_H) / 2;
+                const x2 = l.to._x, y2 = l.to._y + (l.to._h || MM_NODE_H) / 2;
                 const mx = (x1 + x2) / 2;
                 svg += `<path class="mindmap-link" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`;
             }
             svg += `</g><g class="mm-nodes">`;
             for (const n of nodes) {
-                const label = esc(n._label);
+                const h = n._h || MM_NODE_H;
+                const lines = n._lines && n._lines.length ? n._lines : [n._label];
                 const meta = n._meta ? esc(n._meta) : '';
                 svg += `<g class="${mindmapNodeClass(n)}" ${mindmapNodeOnClick(n)} transform="translate(${n._x},${n._y})">`;
                 svg += `<title>${esc(n.label)}</title>`;
-                svg += `<rect width="${n._w}" height="${MM_NODE_H}" rx="8"/>`;
-                svg += `<text x="13" y="${meta ? 15 : 21}">${label}</text>`;
-                if (meta) svg += `<text class="mm-count" x="13" y="28">${meta}</text>`;
+                svg += `<rect width="${n._w}" height="${h}" rx="8"/>`;
+                const startY = (lines.length === 1 && !meta) ? 21 : 17;
+                lines.forEach((ln, idx) => {
+                    svg += `<text x="13" y="${startY + idx * 16}">${esc(ln)}</text>`;
+                });
+                if (meta) {
+                    const metaY = startY + (lines.length - 1) * 16 + 14;
+                    svg += `<text class="mm-count" x="13" y="${metaY}">${meta}</text>`;
+                }
                 svg += `</g>`;
             }
             svg += `</g></svg>`;
