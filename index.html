@@ -3480,6 +3480,41 @@
             fill: #fca5a5 !important;
         }
 
+    
+        /* ─── ĐIỀU CHỈNH NHÁNH LÊN / XUỐNG TRONG SƠ ĐỒ TƯ DUY ─── */
+        .mindmap-toolbar button.mm-sort-active {
+            background: var(--green) !important;
+            border-color: var(--green) !important;
+            color: #fff !important;
+            font-weight: 600;
+        }
+        .mm-sort-btn {
+            cursor: pointer;
+        }
+        .mm-sort-btn rect {
+            fill: var(--bg);
+            stroke: var(--border);
+            stroke-width: 1;
+        }
+        .mm-sort-btn:hover rect,
+        .mm-sort-btn:active rect {
+            fill: var(--green-bg);
+            stroke: var(--green);
+        }
+        .mm-sort-btn text {
+            font-size: 10px;
+            font-weight: 700;
+            fill: var(--text);
+            pointer-events: none;
+        }
+        [data-theme="dark"] .mm-sort-btn rect {
+            fill: #1e293b;
+            stroke: #475569;
+        }
+        [data-theme="dark"] .mm-sort-btn text {
+            fill: #f8fafc;
+        }
+
     </style>
     <!-- ═══════════ HEADER TINH GỌN CHUẨN IOS ═══════════ -->
     <header class="app-header ios-header">
@@ -3543,6 +3578,7 @@
             <div class="mindmap-toolbar">
                 <button class="back-btn" onclick="toggleMindmapView(false)">◀ Danh sách</button>
                 <span class="spacer"></span>
+                <button id="mmSortModeBtn" onclick="toggleMindmapSortMode()" title="Bật/tắt điều chỉnh thứ tự nhánh lên xuống">⇅ Sắp xếp</button>
                 <button onclick="mindmapExpandAll()">📂 Mở rộng tất cả</button>
                 <button onclick="mindmapCollapseAll()">📁 Thu gọn tất cả</button>
                 <button onclick="mindmapZoom(1.25)">➕</button>
@@ -4667,7 +4703,7 @@
         function buildFolderTree(parentId, level) {
             const children = folders.filter(f => f.parentId === parentId || (f.parentId === null && parentId === null) || (
                 f.parentId === undefined && parentId === null));
-            children.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' }));
+            children.sort(compareFolderOrder);
 
             let html = '';
             for (const f of children) {
@@ -4710,7 +4746,7 @@
         function renderSidebar() {
             const container = document.getElementById('folderList');
             const rootFolders = folders.filter(f => !f.parentId);
-            rootFolders.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' }));
+            rootFolders.sort(compareFolderOrder);
 
             let html = `<ul class="folder-tree">`;
             // "Tất cả" luôn ở đầu
@@ -4805,6 +4841,75 @@
         }
 
         // Đo và gán kích thước cho từng ô (đệ quy cả cây), chạy trước khi xếp vị trí
+        
+        let mmSortMode = false;
+
+        function compareFolderOrder(a, b) {
+            const ao = typeof a.sortOrder === 'number' ? a.sortOrder : null;
+            const bo = typeof b.sortOrder === 'number' ? b.sortOrder : null;
+            if (ao !== null && bo !== null && ao !== bo) return ao - bo;
+            if (ao !== null && bo === null) return -1;
+            if (ao === null && bo !== null) return 1;
+            return (a.name || '').localeCompare(b.name || '', 'vi', { numeric: true, sensitivity: 'base' });
+        }
+
+        function compareDocOrder(a, b) {
+            const ao = typeof a.sortOrder === 'number' ? a.sortOrder : null;
+            const bo = typeof b.sortOrder === 'number' ? b.sortOrder : null;
+            if (ao !== null && bo !== null && ao !== bo) return ao - bo;
+            if (ao !== null && bo === null) return -1;
+            if (ao === null && bo !== null) return 1;
+            return new Date(b.issuedDate || 0) - new Date(a.issuedDate || 0);
+        }
+
+        function toggleMindmapSortMode() {
+            mmSortMode = !mmSortMode;
+            const btn = document.getElementById('mmSortModeBtn');
+            if (btn) btn.classList.toggle('mm-sort-active', mmSortMode);
+            renderMindmap();
+        }
+
+        async function moveMindmapBranch(nodeType, id, dir) {
+            try {
+                if (nodeType === 'folder') {
+                    const target = folders.find(f => f.id === id);
+                    if (!target) return;
+                    const pid = target.parentId || null;
+                    const siblings = folders.filter(f => (f.parentId || null) === pid).sort(compareFolderOrder);
+                    const idx = siblings.findIndex(f => f.id === id);
+                    const swapIdx = idx + dir;
+                    if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) return;
+                    siblings.forEach((f, i) => { f.sortOrder = i; });
+                    const tmp = siblings[idx].sortOrder;
+                    siblings[idx].sortOrder = siblings[swapIdx].sortOrder;
+                    siblings[swapIdx].sortOrder = tmp;
+                    for (const f of siblings) {
+                        await updateFolder(f);
+                    }
+                } else if (nodeType === 'doc') {
+                    const target = documents.find(d => d.id === id);
+                    if (!target) return;
+                    const fid = target.folderId || null;
+                    const siblings = documents.filter(d => (d.folderId || null) === fid).sort(compareDocOrder);
+                    const idx = siblings.findIndex(d => d.id === id);
+                    const swapIdx = idx + dir;
+                    if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) return;
+                    siblings.forEach((d, i) => { d.sortOrder = i; });
+                    const tmp = siblings[idx].sortOrder;
+                    siblings[idx].sortOrder = siblings[swapIdx].sortOrder;
+                    siblings[swapIdx].sortOrder = tmp;
+                    for (const d of siblings) {
+                        await rawMergeDoc(d.id, { sortOrder: d.sortOrder });
+                    }
+                }
+                renderMindmap();
+                renderSidebar();
+            } catch (e) {
+                console.error('Lỗi sắp xếp nhánh:', e);
+                showToast('❌ Không thể đổi vị trí: ' + e.message, 'error');
+            }
+        }
+
         function mmWrapText(text, maxWidth, font) {
             const c = mmCtx();
             c.font = font;
@@ -4877,7 +4982,8 @@
                 w = Math.max(w, mfit.width);
             }
 
-            n._w = Math.min(MM_MAX_W, Math.max(isRoot ? MM_MIN_ROOT_W : MM_MIN_W, Math.ceil(w + MM_PAD_X)));
+            const sortExtraW = (mmSortMode && (n.type === 'folder' || n.type === 'doc')) ? 54 : 0;
+            n._w = Math.min(MM_MAX_W + sortExtraW, Math.max(isRoot ? MM_MIN_ROOT_W : MM_MIN_W, Math.ceil(w + MM_PAD_X + sortExtraW)));
             const lineCount = n._lines.length;
             const lineH = 16;
             const metaH = n._meta ? 15 : 0;
@@ -4891,7 +4997,7 @@
             const counter = { n: 1, truncated: false };
             const childFoldersOf = pid => folders
                 .filter(f => (f.parentId || null) === pid)
-                .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' }));
+                .sort(compareFolderOrder);
 
             function buildFolderNode(f) {
                 const docCount = typeof getRecursiveFolderDocCount === 'function'
@@ -4914,7 +5020,7 @@
             function buildDocLeaves(folderId, counter) {
                 const docs = documents
                     .filter(d => d.folderId === folderId)
-                    .sort((a, b) => new Date(b.issuedDate || 0) - new Date(a.issuedDate || 0));
+                    .sort(compareDocOrder);
                 const out = [];
                 const cap = Math.min(docs.length, MM_MAX_DOCS_PER_FOLDER);
                 for (let i = 0; i < cap; i++) {
@@ -5051,6 +5157,12 @@
                 if (meta) {
                     const metaY = startY + (lines.length - 1) * 16 + 14;
                     svg += `<text class="mm-count" x="13" y="${metaY}">${meta}</text>`;
+                }
+                if (mmSortMode && (n.type === 'folder' || n.type === 'doc')) {
+                    const targetId = n.type === 'folder' ? n.id : n.docId;
+                    const bx1 = n._w - 50, bx2 = n._w - 26, by = Math.max(4, Math.floor((h - 22) / 2));
+                    svg += `<g class="mm-sort-btn" onclick="event.stopPropagation(); moveMindmapBranch('${n.type}', ${mmJsArg(targetId)}, -1)"><rect x="${bx1}" y="${by}" width="22" height="22" rx="5"/><text x="${bx1 + 11}" y="${by + 15}" text-anchor="middle">▲</text></g>`;
+                    svg += `<g class="mm-sort-btn" onclick="event.stopPropagation(); moveMindmapBranch('${n.type}', ${mmJsArg(targetId)}, 1)"><rect x="${bx2}" y="${by}" width="22" height="22" rx="5"/><text x="${bx2 + 11}" y="${by + 15}" text-anchor="middle">▼</text></g>`;
                 }
                 svg += `</g>`;
             }
@@ -5260,7 +5372,7 @@
                 const renderOptions = (parentId, prefix) => {
                     const children = folders.filter(f => f.parentId === parentId || (f.parentId === null &&
                         parentId === null) || (f.parentId === undefined && parentId === null));
-                    children.sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true, sensitivity: 'base' }));
+                    children.sort(compareFolderOrder);
                     for (const f of children) {
                         const opt = document.createElement('option');
                         opt.value = f.id;
